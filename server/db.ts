@@ -1,6 +1,12 @@
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { 
+  InsertUser, users,
+  products, productImages,
+  cartItems,
+  orders, orderItems, InsertOrder, InsertOrderItem,
+  categories
+} from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +95,148 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// Product queries
+export async function getAllProducts() {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(products).where(eq(products.isActive, 1));
+  return result;
+}
+
+export async function getProductById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getProductBySlug(slug: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(products).where(eq(products.slug, slug)).limit(1);
+  return result[0];
+}
+
+export async function getFeaturedProducts(limit: number = 8) {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(products)
+    .where(eq(products.isFeatured, 1))
+    .limit(limit);
+  return result;
+}
+
+export async function getProductImages(productId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(productImages)
+    .where(eq(productImages.productId, productId));
+  return result;
+}
+
+// Cart queries
+export async function getCartItems(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(cartItems)
+    .where(eq(cartItems.userId, userId));
+  return result;
+}
+
+export async function addToCart(userId: number, productId: number, quantity: number = 1) {
+  const db = await getDb();
+  if (!db) return;
+  
+  // Check if item already in cart
+  const existing = await db.select().from(cartItems)
+    .where(and(
+      eq(cartItems.userId, userId),
+      eq(cartItems.productId, productId)
+    ))
+    .limit(1);
+  
+  if (existing.length > 0) {
+    // Update quantity
+    await db.update(cartItems)
+      .set({ quantity: existing[0].quantity + quantity })
+      .where(eq(cartItems.id, existing[0].id));
+  } else {
+    // Insert new item
+    await db.insert(cartItems).values({ userId, productId, quantity });
+  }
+}
+
+export async function updateCartItem(id: number, quantity: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(cartItems).set({ quantity }).where(eq(cartItems.id, id));
+}
+
+export async function removeFromCart(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(cartItems).where(eq(cartItems.id, id));
+}
+
+export async function clearCart(userId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(cartItems).where(eq(cartItems.userId, userId));
+}
+
+// Order queries
+export async function createOrder(order: InsertOrder) {
+  const db = await getDb();
+  if (!db) return;
+  const result = await db.insert(orders).values(order);
+  return result;
+}
+
+export async function getOrdersByUserId(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(orders)
+    .where(eq(orders.userId, userId));
+  return result;
+}
+
+export async function getOrderByNumber(orderNumber: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1);
+  return result[0];
+}
+
+export async function getOrderItems(orderId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(orderItems)
+    .where(eq(orderItems.orderId, orderId));
+  return result;
+}
+
+export async function createOrderItems(items: InsertOrderItem[]) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(orderItems).values(items);
+}
+
+// Category queries
+export async function getAllCategories() {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(categories)
+    .where(eq(categories.isActive, 1));
+  return result;
+}
+
+export async function getCategoryBySlug(slug: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(categories)
+    .where(eq(categories.slug, slug))
+    .limit(1);
+  return result[0];
+}
